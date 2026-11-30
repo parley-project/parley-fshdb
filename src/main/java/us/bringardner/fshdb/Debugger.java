@@ -1007,41 +1007,47 @@ public class Debugger {
 		File local = script.localFile();
 		File toEdit = local;
 		String before = null;
-		if( local == null ) {
-			if( script.getFile() == null ) {
-				out.println("This script isn't in a file.");
-				return;
-			}
-			// a remote file: edit a copy, then write it back
-			String name = script.getFile().getName();
-			int dot = name.lastIndexOf('.');
-			toEdit = File.createTempFile("fshdb-", dot > 0 ? name.substring(dot) : ".sh");
-			toEdit.deleteOnExit();
-			before = ScriptText.read(script.getFile());
-			Files.write(toEdit.toPath(), before.getBytes(StandardCharsets.UTF_8));
+		if( local == null && script.getFile() == null ) {
+			out.println("This script isn't in a file.");
+			return;
 		}
-		if( input != null ) {
-			input.pause();
-		}
-		int code;
 		try {
-			code = editor.edit(toEdit, line);
-		} finally {
+			if( local == null ) {
+				// a remote file: edit a copy, then write it back
+				String name = script.getFile().getName();
+				int dot = name.lastIndexOf('.');
+				toEdit = File.createTempFile("fshdb-", dot > 0 ? name.substring(dot) : ".sh");
+				toEdit.deleteOnExit();
+				before = ScriptText.read(script.getFile());
+				Files.write(toEdit.toPath(), before.getBytes(StandardCharsets.UTF_8));
+			}
 			if( input != null ) {
-				input.resume();
+				input.pause();
 			}
-		}
-		if( code != 0 ) {
-			out.println("The editor exited with code "+code+".");
-		}
-		if( local == null ) {
-			String after = new String(Files.readAllBytes(toEdit.toPath()), StandardCharsets.UTF_8);
-			toEdit.delete();
-			if( after.equals(before)) {
-				out.println("No changes.");
-				return;
+			int code;
+			try {
+				code = editor.edit(toEdit, line);
+			} finally {
+				if( input != null ) {
+					input.resume();
+				}
 			}
-			ScriptText.write(script.getFile(), after);
+			if( code != 0 ) {
+				out.println("The editor exited with code "+code+".");
+			}
+			if( local == null ) {
+				String after = new String(Files.readAllBytes(toEdit.toPath()), StandardCharsets.UTF_8);
+				if( after.equals(before)) {
+					out.println("No changes.");
+					return;
+				}
+				ScriptText.write(script.getFile(), after);
+			}
+		} finally {
+			if( local == null && toEdit != null ) {
+				// (the copy goes whatever happened, not only when the editor ran)
+				toEdit.delete();
+			}
 		}
 		reload();
 	}

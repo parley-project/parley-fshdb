@@ -261,6 +261,18 @@ public class FshdbAdapter implements IDebugAdapter {
 
 	// ---- breakpoints
 
+	/**
+	 * The last name of a path, whichever way it is written: a client's path (Windows: C:\proj\run.sh) is not in the form
+	 * of this machine's, and java.io.File cuts only at this machine's separator.
+	 */
+	static String nameOf(String path) {
+		int end = path.length();
+		while( end > 0 && (path.charAt(end-1) == '/' || path.charAt(end-1) == '\\')) {
+			end--;
+		}
+		return path.substring(Math.max(path.lastIndexOf('/', end-1), path.lastIndexOf('\\', end-1))+1, end);
+	}
+
 	private boolean sameFile(String path) {
 		if( path == null ) {
 			return false;
@@ -280,12 +292,12 @@ public class FshdbAdapter implements IDebugAdapter {
 			}
 		}
 		// the debugger's copy may be elsewhere (another machine): the same file name will do
-		return new File(path).getName().equals(new File(s.scriptName()).getName());
+		return nameOf(path).equals(nameOf(s.scriptName()));
 	}
 
 	private Source source() {
 		ScriptFile s = engine.getScript();
-		return new Source().setName(new File(s.scriptName()).getName()).setPath(s.scriptName());
+		return new Source().setName(nameOf(s.scriptName())).setPath(s.scriptName());
 	}
 
 	@Override
@@ -379,7 +391,7 @@ public class FshdbAdapter implements IDebugAdapter {
 
 	@Override
 	public CompletableFuture<ThreadsResponseBody> threads() {
-		Thread t = new Thread().setId(THREAD_ID).setName("main ("+new File(engine.getScript().scriptName()).getName()+")");
+		Thread t = new Thread().setId(THREAD_ID).setName("main ("+nameOf(engine.getScript().scriptName())+")");
 		return CompletableFuture.completedFuture(new ThreadsResponseBody().setThreads(engine.isRunning() ? List.of(t) : List.of()));
 	}
 
@@ -396,7 +408,7 @@ public class FshdbAdapter implements IDebugAdapter {
 			if( f.inScript ) {
 				sf.setSource(source());
 			} else if( f.file != null && !f.file.isEmpty()) {
-				sf.setSource(new Source().setName(new File(f.file).getName()).setPath(f.file));
+				sf.setSource(new Source().setName(nameOf(f.file)).setPath(f.file));
 			}
 			list.add(sf);
 		}

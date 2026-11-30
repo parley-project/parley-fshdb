@@ -399,6 +399,58 @@ public class TestDebugger {
 	}
 
 	@Test
+	public void nameOfCutsAtEitherSeparator() {
+		assertEquals("run.sh", FshdbAdapter.nameOf("/home/me/proj/run.sh"));
+		assertEquals("run.sh", FshdbAdapter.nameOf("C:\\proj\\run.sh"));
+		assertEquals("run.sh", FshdbAdapter.nameOf("C:/proj\\run.sh"));
+		assertEquals("run.sh", FshdbAdapter.nameOf("run.sh"));
+		assertEquals("proj", FshdbAdapter.nameOf("/home/me/proj/"));
+		assertEquals("", FshdbAdapter.nameOf("/"));
+		assertEquals("", FshdbAdapter.nameOf(""));
+	}
+
+	@Test
+	public void commandsFileIsReadThroughTheFileSource() throws Exception {
+		File dir = Files.createTempDirectory("fshdb").toFile();
+		try {
+			File f = new File(dir, "cmds.txt");
+			Files.write(f.toPath(), "break 3\nrun\n".getBytes(StandardCharsets.UTF_8));
+			assertEquals(List.of("break 3", "run"), Fshdb.commandsOf(f.getAbsolutePath()));
+			f.delete();
+		} finally {
+			dir.delete();
+		}
+	}
+
+	@Test
+	public void editOfARemoteScriptRemovesItsCopyWhenTheEditorFails() throws Exception {
+		us.bringardner.parley.files.memory.MemoryFileSourceFactory mem = new us.bringardner.parley.files.memory.MemoryFileSourceFactory();
+		us.bringardner.parley.files.FileSource remote = mem.createFileSource("/remote-edit.sh");
+		try (java.io.OutputStream o = remote.getOutputStream()) {
+			o.write("echo hi\n".getBytes(StandardCharsets.UTF_8));
+		}
+		ScriptFile sf = new ScriptFile("remote-edit.sh", "echo hi\n") {
+			@Override public us.bringardner.parley.files.FileSource getFile() { return remote; }
+			@Override public File localFile() { return null; }
+		};
+		List<File> copies = new ArrayList<>();
+		Session s = new Session(sf, "");
+		s.debugger.setEditor(new ExternalEditor(java.util.Map.of()) {
+			@Override public int edit(File file, int line) throws java.io.IOException {
+				copies.add(file);
+				throw new java.io.IOException("no editor");
+			}
+		});
+		try {
+			s.run("edit 1");
+		} catch (Throwable t) {
+			// the failure may come out as an exception or a message; the copy must be gone either way
+		}
+		assertEquals(1, copies.size());
+		assertFalse(copies.get(0).exists(), "the temp copy was left behind");
+	}
+
+	@Test
 	public void editorCommandLines() throws Exception {
 		File f = new File("/tmp/x.sh");
 		assertEquals(List.of("vim", "+7", f.getAbsolutePath()),
