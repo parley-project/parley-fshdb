@@ -154,6 +154,18 @@
 	</build>
 
 	<profiles>
+		<!-- A -SNAPSHOT to Maven Central's snapshot repository: mvn -Psnapshots deploy
+		     (the server "central" in ~/.m2/settings.xml, as for the release profile). -->
+		<profile>
+			<id>snapshots</id>
+			<distributionManagement>
+				<snapshotRepository>
+					<id>central</id>
+					<name>Maven Central snapshots</name>
+					<url>https://central.sonatype.com/repository/maven-snapshots/</url>
+				</snapshotRepository>
+			</distributionManagement>
+		</profile>
 		<!-- Maven Central: mvn -Prelease clean deploy (sources, javadoc, GPG signatures, upload) -->
 		<profile>
 			<id>release</id>
