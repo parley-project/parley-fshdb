@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import us.bringardner.fsh.Console;
+import us.bringardner.fsh.debug.ScriptText;
+import us.bringardner.parley.files.FileSourceFactory;
 
 import org.jline.reader.Candidate;
 import org.jline.reader.Completer;
@@ -89,6 +91,11 @@ public class Fshdb {
 		System.exit(code);
 	}
 
+	/** The lines of a file of commands (-x), read through the file source as the script is. */
+	static List<String> commandsOf(String path) throws IOException {
+		return ScriptText.read(FileSourceFactory.getDefaultFactory().createFileSource(path)).lines().collect(java.util.stream.Collectors.toList());
+	}
+
 	static int run(String[] args) throws IOException {
 		List<String> first = new ArrayList<>();
 		String listen = null;
@@ -106,7 +113,7 @@ public class Fshdb {
 			} else if( a.equals("-e") && i+1 < args.length) {
 				first.add(args[++i]);
 			} else if( a.equals("-x") && i+1 < args.length) {
-				first.addAll(Files.readAllLines(Paths.get(args[++i]), StandardCharsets.UTF_8));
+				first.addAll(commandsOf(args[++i]));
 			} else if( a.equals("--listen") && i+1 < args.length) {
 				listen = args[++i];
 			} else if( a.equals("--attach") && i+1 < args.length) {
