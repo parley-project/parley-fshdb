@@ -242,6 +242,12 @@
 			<artifactId>parley-fsh</artifactId>
 			<version>${fsh.version}</version>
 		</dependency>
+		<!-- BuildInfo: the commit and build time that the version output and the About window show -->
+		<dependency>
+			<groupId>us.bringardner.parley</groupId>
+			<artifactId>parley-core</artifactId>
+			<version>${parley.version}</version>
+		</dependency>
 		<!-- Running and debugging (shared with Fsh Studio; no user interface) -->
 		<dependency>
 			<groupId>us.bringardner</groupId>

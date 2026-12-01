@@ -23,6 +23,7 @@ import java.util.List;
 
 import us.bringardner.fsh.Console;
 import us.bringardner.fsh.debug.ScriptText;
+import us.bringardner.parley.core.BuildInfo;
 import us.bringardner.parley.files.FileSourceFactory;
 
 import org.jline.reader.Candidate;
@@ -109,6 +110,7 @@ public class Fshdb {
 				return 0;
 			} else if( a.equals("--version")) {
 				System.out.println("fshdb "+VERSION);
+				System.out.println(BuildInfo.versionReport("parley-fshdb"));
 				return 0;
 			} else if( a.equals("-e") && i+1 < args.length) {
 				first.add(args[++i]);
