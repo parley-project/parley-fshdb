@@ -2,6 +2,13 @@
 
 ## 1.1.0 (unreleased)
 
+### Changed (2026-12-01: inherits parley-parent)
+
+- The pom inherits parley-parent (the groupId stays `us.bringardner`), so the license, developer, scm and the
+  `snapshots` and `release` profiles come from the parent, and the jar records its commit, project version and build
+  time in `META-INF/parley/build-info/parley-fshdb.properties`.
+- The jar's `Automatic-Module-Name` is `us.bringardner.parley.fshdb` (it was `us.bringardner.fshdb`), the name the parent requires.
+
 Built on fsh and parley-fsh-debug 1.1.0.
 
 - Maven coordinates: `us.bringardner:fshdb` → `us.bringardner:parley-fshdb`, built on
