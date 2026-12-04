@@ -118,6 +118,26 @@ console 2:  fshdb --attach 5005                               # or any DAP clien
 - Stepping into a function stops first on the line that opens its body (`greet() {`), as in Fsh
   Studio, and then at its first statement.
 
+### fshdb --serve
+
+```
+fshdb --serve [HOST:]PORT
+```
+
+runs no script. It waits for a debugger that *launches* one: Fsh Studio's Run > Debug Remote... with "A script
+file on that machine", or any DAP client that sends `launch` with the script's path there (`program`) and its
+`args`. The script is read and run here, for that debugger, and ends with it (`disconnect`) or when it ends; any
+number of debuggers can be connected, each with a script of its own. `restart` starts the script again with its
+breakpoints.
+
+```
+build-server:  fshdb --serve 0.0.0.0:4711        # or 127.0.0.1:4711 and an SSH tunnel
+your machine:  Fsh Studio > Run > Debug Remote... > A script file on that machine > build-server, 4711, /opt/app/deploy.sh
+```
+
+There is no login or encryption: HOST defaults to 127.0.0.1 (this machine only), so `0.0.0.0` only on a trusted
+network, or use an SSH tunnel.
+
 ### fshdb --attach
 
 ```

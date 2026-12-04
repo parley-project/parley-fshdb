@@ -23,6 +23,7 @@ import java.util.List;
 
 import us.bringardner.fsh.Console;
 import us.bringardner.fsh.debug.ScriptText;
+import us.bringardner.fsh.dap.server.LaunchingServer;
 import us.bringardner.parley.core.BuildInfo;
 import us.bringardner.parley.files.FileSourceFactory;
 
@@ -63,6 +64,7 @@ public class Fshdb {
 	private static final String USAGE =
 			"Usage: fshdb [-e COMMAND]... [-x FILE] SCRIPT [ARGUMENTS...]\n"
 			+ "       fshdb --listen [HOST:]PORT [--suspend] SCRIPT [ARGUMENTS...]\n"
+			+ "       fshdb --serve [HOST:]PORT\n"
 			+ "       fshdb --attach [HOST:]PORT [-e COMMAND]... [-x FILE]\n"
 			+ "Debug a shell script with fsh, in the terminal.\n"
 			+ "\n"
@@ -73,6 +75,12 @@ public class Fshdb {
 			+ "               Protocol (DAP): VS Code, Eclipse (LSP4E) ... HOST defaults to 127.0.0.1;\n"
 			+ "               use 0.0.0.0 to accept debuggers from other machines\n"
 			+ "  --suspend    with --listen: wait for a debugger before the script starts\n"
+			+ "  --serve [HOST:]PORT\n"
+			+ "               run no script yet: wait for a debugger (Fsh Studio's Debug Remote > A script\n"
+			+ "               file on that machine) that asks for a script on this machine, and run it for\n"
+			+ "               it. Any number of debuggers, each with a script of its own. HOST defaults to\n"
+			+ "               127.0.0.1; there is no login or encryption, so use 0.0.0.0 only on a trusted\n"
+			+ "               network (or reach 127.0.0.1 through an SSH tunnel)\n"
 			+ "  --attach [HOST:]PORT\n"
 			+ "               debug a script started with fshdb --listen (in another console, or on\n"
 			+ "               another machine), with the same commands; quit leaves it running\n"
@@ -103,6 +111,7 @@ public class Fshdb {
 		List<String> first = new ArrayList<>();
 		String listen = null;
 		String attach = null;
+		String serve = null;
 		boolean suspend = false;
 		int i = 0;
 		for(; i < args.length; i++) {
@@ -122,6 +131,8 @@ public class Fshdb {
 				listen = args[++i];
 			} else if( a.equals("--attach") && i+1 < args.length) {
 				attach = args[++i];
+			} else if( a.equals("--serve") && i+1 < args.length) {
+				serve = args[++i];
 			} else if( a.equals("--suspend")) {
 				suspend = true;
 			} else if( a.equals("--")) {
@@ -133,6 +144,13 @@ public class Fshdb {
 			} else {
 				break;
 			}
+		}
+		if( serve != null ) {
+			if( listen != null || attach != null || suspend || !first.isEmpty() || i < args.length ) {
+				System.err.print("fshdb: --serve takes no script and no other option (a debugger says which script to run)\n"+USAGE);
+				return 2;
+			}
+			return serve(serve, System.err, null);
 		}
 		if( attach != null ) {
 			if( listen != null || suspend || i < args.length ) {
@@ -185,6 +203,32 @@ public class Fshdb {
 		} finally {
 			terminal.close();
 		}
+	}
+
+	/**
+	 * fshdb --serve: launches the scripts that debuggers ask for, until the process is stopped.
+	 * @param err where fshdb's own messages go
+	 * @param started told the server once it is listening (null for no one); closing it ends this
+	 * @return 0 once the server is closed, 1 if this thread was interrupted
+	 */
+	static int serve(String address, PrintStream err, java.util.function.Consumer<LaunchingServer> started) throws IOException {
+		java.net.InetSocketAddress where = DapHost.parseAddress(address);
+		try( LaunchingServer server = new LaunchingServer() ) {
+			server.listen(where);
+			err.println("[fshdb: serving on "+where.getAddress().getHostAddress()+":"+server.getPort()
+					+"; a debugger launches the scripts it asks for (no login, no encryption)]");
+			err.flush();
+			if( started != null ) {
+				started.accept(server);
+			}
+			try {
+				server.awaitClose();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return 1;
+			}
+		}
+		return 0;
 	}
 
 	private static Terminal terminal() throws IOException {

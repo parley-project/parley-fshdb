@@ -2,6 +2,12 @@
 
 ## 1.1.0 (unreleased)
 
+### Added (2026-12-04: --serve)
+
+- `fshdb --serve [HOST:]PORT` waits for debuggers that launch the scripts they ask for (parley-fsh-dap's
+  `LaunchingServer`): what Fsh Studio's Debug Remote > "A script file on that machine" connects to. Any number of
+  debuggers, each with its own script; no login or encryption (HOST defaults to 127.0.0.1).
+
 ### Changed (2026-12-01: inherits parley-parent)
 
 - The pom inherits parley-parent (the groupId stays `us.bringardner`), so the license, developer, scm and the
