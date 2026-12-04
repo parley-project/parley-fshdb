@@ -2,6 +2,11 @@
 
 ## 1.1.0 (unreleased)
 
+### Changed (2026-12-04: restart)
+
+- With `--listen`, a debugger's Restart runs the script again (the host makes it again on the same console, stopped before
+  its first command, with the debugger's breakpoints); fshdb waits for the last script it ran and exits with its exit code.
+
 ### Added (2026-12-04: --serve)
 
 - `fshdb --serve [HOST:]PORT` waits for debuggers that launch the scripts they ask for (parley-fsh-dap's

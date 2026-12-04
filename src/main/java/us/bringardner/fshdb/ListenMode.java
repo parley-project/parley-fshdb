@@ -34,7 +34,7 @@ import us.bringardner.fsh.dap.server.LaunchSettings;
  * redirects them: <code>fshdb --listen 5005 script &lt;in &gt;out</code>), and what it writes is
  * also sent to the debugger as output events. It starts at once, or with --suspend when the
  * debugger says its configuration is done, so the breakpoints are in place before its first
- * line. The debugger can go and the script goes on; when the script ends the debugger is told, and
+ * line. The debugger can go and the script goes on, or restart it (the host makes it again, on the same console); when the script ends the debugger is told, and
  * the connections are closed once it has let go (or after a few seconds).
  */
 final class ListenMode {
@@ -86,17 +86,25 @@ final class ListenMode {
 				debuggee.start();
 			}
 			try {
-				while( !debuggee.waitForEnd(1000) ) {
-					// until the script ends
+				// (a debugger's restart puts another script in the host's place: the end that counts is the last one's)
+				Debuggee running = host.getDebuggee();
+				while( true ) {
+					while( !running.waitForEnd(1000) ) {
+						// until the script ends
+					}
+					if( host.getDebuggee() == running ) {
+						break;
+					}
+					running = host.getDebuggee();
 				}
 				// the debugger reads the end of the script (and lets go) before the connection is closed
 				host.waitForNoDebugger(DEBUGGER_LEAVES_MS);
 			} catch (InterruptedException e) {
-				debuggee.close();
+				host.getDebuggee().close();
 				Thread.currentThread().interrupt();
 				return 1;
 			}
-			return debuggee.getExitCode();
+			return host.getDebuggee().getExitCode();
 		}
 	}
 }
