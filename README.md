@@ -132,7 +132,7 @@ breakpoints.
 
 ```
 build-server:  fshdb --serve 0.0.0.0:4711        # or 127.0.0.1:4711 and an SSH tunnel
-your machine:  Fsh Studio > Run > Debug Remote... > A script file on that machine > build-server, 4711, /opt/app/deploy.sh
+your machine:  Fsh Studio > Run > Debug Remote... > A debugger waiting there for a script > build-server, 4711, /opt/app/deploy.sh
 ```
 
 There is no login or encryption: HOST defaults to 127.0.0.1 (this machine only), so `0.0.0.0` only on a trusted
