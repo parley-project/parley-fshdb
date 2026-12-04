@@ -26,6 +26,7 @@
 		<parley.moduleName>us.bringardner.parley.fshdb</parley.moduleName>
 		<fsh.version>2.0.1-SNAPSHOT</fsh.version>
 		<parley-fsh-debug.version>2.0.1-SNAPSHOT</parley-fsh-debug.version>
+		<parley-fsh-dap.version>2.0.1-SNAPSHOT</parley-fsh-dap.version>
 		<jline.version>3.30.17</jline.version>
 		<parley.version>2.0.1-SNAPSHOT</parley.version>
 	</properties>
@@ -159,7 +160,13 @@
 			<artifactId>parley-fsh-debug</artifactId>
 			<version>${parley-fsh-debug.version}</version>
 		</dependency>
-		<!-- The Debug Adapter Protocol (the listen option) -->
+		<!-- The Debug Adapter Protocol for fsh scripts: the debug adapter that the listen option runs -->
+		<dependency>
+			<groupId>us.bringardner</groupId>
+			<artifactId>parley-fsh-dap</artifactId>
+			<version>${parley-fsh-dap.version}</version>
+		</dependency>
+		<!-- The Debug Adapter Protocol's generated classes (the attach option, and DapHost) -->
 		<dependency>
 			<groupId>us.bringardner.parley</groupId>
 			<artifactId>parley-dap</artifactId>

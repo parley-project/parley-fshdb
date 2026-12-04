@@ -96,11 +96,14 @@ console 1:  fshdb --listen 5005 --suspend deploy.sh staging    # the script's in
 console 2:  fshdb --attach 5005                               # or any DAP client: VS Code, Eclipse (LSP4E) ...
 ```
 
-- `--listen [HOST:]PORT` serves DAP on PORT. HOST defaults to 127.0.0.1 (this machine only);
-  `0.0.0.0` accepts debuggers from other machines, or use an SSH tunnel.
+- `--listen [HOST:]PORT` serves DAP on PORT (with [parley-fsh-dap](https://github.com/parley-project/parley-fsh-dap)).
+  HOST defaults to 127.0.0.1 (this machine only); `0.0.0.0` accepts debuggers from other machines,
+  or use an SSH tunnel. The script reads and writes fshdb's own console, so the shell redirects its
+  input and output (`fshdb --listen 5005 script <in >out`); what it writes is also sent to the
+  debugger as output events.
 - `--suspend` makes the script wait for a debugger (its `configurationDone`) before it starts;
-  `"stopOnEntry": true` in the launch or attach configuration stops it before its first
-  statement. Without `--suspend` the script starts at once, and a debugger can attach while it
+  `"stopOnEntry": true` in the attach configuration stops it before its first statement. A
+  debugger *attaches* to the script fshdb runs: `launch` is answered with an error. Without `--suspend` the script starts at once, and a debugger can attach while it
   runs and `pause` it.
 - One debugger at a time. When it disconnects, the script goes on without breakpoints and
   another can attach; with "terminate" it stops the script. When the script ends, fshdb tells
@@ -109,8 +112,11 @@ console 2:  fshdb --attach 5005                               # or any DAP clien
   pause, the call stack, variables (arrays expand), setting variables, hovering over or
   evaluating a variable (only variables: nothing else is run), and the source (`loadedSources`
   names the script, `source` gives its text).
-- One thread, "main". Every frame shows the variables of the statement the script is stopped
-  at (fsh doesn't keep the callers' variables apart).
+- One thread, "main". Only the top frame has variables (fsh doesn't keep the callers' variables
+  apart): they are in two scopes, "Script" (the script's own) and "Shell" (with the environment
+  and the shell's). `setVariable` takes one pair of quotes off a value.
+- Stepping into a function stops first on the line that opens its body (`greet() {`), as in Fsh
+  Studio, and then at its first statement.
 
 ### fshdb --attach
 

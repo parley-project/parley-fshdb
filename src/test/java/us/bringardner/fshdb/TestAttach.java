@@ -32,6 +32,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,13 +41,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * fshdb --attach: the command line debugging a script that runs in a fshdb --listen (here a
- * DapHost on a thread), over DAP on a loopback socket.
+ * fshdb --attach: the command line debugging a script that runs in a fshdb --listen (here
+ * ListenMode on a thread, parley-fsh-dap's adapter), over DAP on a loopback socket.
  */
 public class TestAttach {
 
-	private DapHost host;
 	private Thread hostThread;
+	private File scriptFile;
 	private volatile int hostExit = -999;
 	private final ByteArrayOutputStream scriptOut = new ByteArrayOutputStream();
 	private RemoteTarget target;
@@ -55,34 +57,39 @@ public class TestAttach {
 		if( target != null ) {
 			target.close();
 		}
-		if( host != null ) {
-			host.close();
-		}
 		if( hostThread != null ) {
+			// (a script that is still waiting for a debugger ends with the thread)
+			hostThread.interrupt();
 			hostThread.join(5000);
+			assertFalse(hostThread.isAlive(), "the listening fshdb didn't end");
+		}
+		if( scriptFile != null ) {
+			scriptFile.delete();
+			scriptFile.getParentFile().delete();
 		}
 	}
 
 	/** Starts fshdb --listen on a free port. @return the port */
 	private int listen(String code, boolean suspend, String args) throws Exception {
-		ScriptFile script = new ScriptFile("/tmp/attach-test.sh", code);
+		File folder = Files.createTempDirectory("fshdb-listen").toFile();
+		scriptFile = new File(folder, "attach-test.sh");
+		Files.write(scriptFile.toPath(), code.getBytes(StandardCharsets.UTF_8));
 		PrintStream out = new PrintStream(scriptOut, true, StandardCharsets.UTF_8);
-		DebugEngine engine = new DebugEngine(script, new ByteArrayInputStream(new byte[0]), out, out);
-		if( args != null ) {
-			engine.setArguments(args);
-		}
-		host = new DapHost(engine, new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), suspend, null);
-		int port = host.bind();
+		PrintStream err = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+		List<String> arguments = args == null ? new ArrayList<>() : Arrays.asList(args.split(" "));
+		CompletableFuture<Integer> port = new CompletableFuture<>();
 		hostThread = new Thread(()->{
 			try {
-				hostExit = host.run();
+				hostExit = ListenMode.run(scriptFile.getPath(), arguments, "0", suspend,
+						new ByteArrayInputStream(new byte[0]), out, err, port::complete);
 			} catch (Exception e) {
+				port.completeExceptionally(e);
 				hostExit = -1;
 			}
 		}, "test host");
 		hostThread.setDaemon(true);
 		hostThread.start();
-		return port;
+		return port.get(20, TimeUnit.SECONDS);
 	}
 
 	private String scriptOutput() {
@@ -186,7 +193,7 @@ public class TestAttach {
 		assertTrue(out.contains("1    11    yes      if [ $i -eq 3 ]"), out);
 		assertEquals(Arrays.asList(11), stops(out));
 		assertTrue(out.contains("Breakpoint 1, line 11"), out);
-		assertTrue(out.contains("i = 3\ntotal = 3\n$@ = (a b)\n$# = 2\n"), out);
+		assertTrue(out.contains("i = 3\ntotal = 3\n$@ = a b\n$# = 2\n"), out);
 		assertTrue(out.contains("#0  line 11 in main"), out);
 		assertTrue(out.contains("$1 = a\n$2 = b\n"), out);
 		assertTrue(out.contains("total = 100\n"), out);
@@ -203,10 +210,11 @@ public class TestAttach {
 		int port = listen(TestDebugger.DEMO, true, null);
 		Session s = new Session(port, false);
 		String out = s.run("break 13", "run", "step", "where", "print who", "finish", "continue");
-		// 13, into greet (4), finish: back after the call (14)
-		assertEquals(Arrays.asList(13, 4, 14), stops(out));
-		assertTrue(out.contains("#0  line 4 in greet\n#1  line 13 in main (calling greet)"), out);
-		assertTrue(out.contains("who = (not set)") || out.contains("who = world"), out);
+		// 13, into greet (3: the line that opens its body, as in Fsh Studio), finish: back after the call (14)
+		assertEquals(Arrays.asList(13, 3, 14), stops(out));
+		assertTrue(out.contains("#0  line 3 in greet\n#1  line 13 in main (calling greet)"), out);
+		// (it is stopped before the function's first statement, so who isn't set yet)
+		assertTrue(out.contains("who isn't set") || out.contains("who = (not set)") || out.contains("who = world"), out);
 		waitForHost();
 	}
 

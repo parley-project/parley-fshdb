@@ -46,8 +46,10 @@ import org.jline.terminal.TerminalBuilder;
  * <pre>
  * fshdb --listen [HOST:]PORT [--suspend] SCRIPT [ARGUMENTS...]
  * </pre>
- * runs the script in this console and lets a debugger attach over the Debug Adapter Protocol
- * (parley-dap; see DapHost).
+ * runs the script in this console and lets a debugger attach over the Debug Adapter Protocol, one
+ * at a time (parley-fsh-dap; see {@link ListenMode}). The script reads and writes this process's
+ * own console (redirect it with the shell: fshdb --listen 5005 script &lt;in &gt;out), and what it
+ * writes is also sent to the debugger as output events.
  * <pre>
  * fshdb --attach [HOST:]PORT [-e COMMAND]... [-x FILE]
  * </pre>
@@ -146,25 +148,18 @@ public class Fshdb {
 		ScriptFile script = new ScriptFile(args[i]);
 		script.load();
 		StringBuilder scriptArgs = new StringBuilder();
+		List<String> argumentList = new ArrayList<>();
 		for(int j=i+1; j < args.length; j++) {
 			if( scriptArgs.length() > 0 ) {
 				scriptArgs.append(' ');
 			}
 			scriptArgs.append(args[j]);
+			argumentList.add(args[j]);
 		}
 
 		if( listen != null ) {
 			// the script has this console to itself; a debugger attaches over DAP
-			DebugEngine engine = new DebugEngine(script, System.in, System.out, System.err);
-			if( scriptArgs.length() > 0 ) {
-				engine.setArguments(scriptArgs.toString());
-			}
-			DapHost host = new DapHost(engine, DapHost.parseAddress(listen), suspend, System.err);
-			try {
-				return host.run();
-			} catch (InterruptedException e) {
-				return 1;
-			}
+			return ListenMode.run(args[i], argumentList, listen, suspend);
 		}
 		if( suspend ) {
 			System.err.println("fshdb: --suspend goes with --listen");
