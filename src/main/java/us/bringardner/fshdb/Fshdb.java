@@ -209,11 +209,19 @@ public class Fshdb {
 	 * fshdb --serve: launches the scripts that debuggers ask for, until the process is stopped.
 	 * @param err where fshdb's own messages go
 	 * @param started told the server once it is listening (null for no one); closing it ends this
-	 * @return 0 once the server is closed, 1 if this thread was interrupted
+	 * @return 0 once the server is closed, 130 if Ctrl-C stopped it, 1 if this thread was interrupted
 	 */
 	static int serve(String address, PrintStream err, java.util.function.Consumer<LaunchingServer> started) throws IOException {
 		java.net.InetSocketAddress where = DapHost.parseAddress(address);
-		try( LaunchingServer server = new LaunchingServer() ) {
+		java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
+		// Ctrl-C ends the server and the scripts it launched (closing waits for them: not on the signal's thread)
+		try( LaunchingServer server = new LaunchingServer();
+				CtrlC ctrlC = new CtrlC(() -> false, () -> {
+					stopped.set(true);
+					Thread closer = new Thread(server::close, "fshdb-stop");
+					closer.setDaemon(true);
+					closer.start();
+				}) ) {
 			server.listen(where);
 			err.println("[fshdb: serving on "+where.getAddress().getHostAddress()+":"+server.getPort()
 					+"; a debugger launches the scripts it asks for (no login, no encryption)]");
@@ -228,7 +236,7 @@ public class Fshdb {
 				return 1;
 			}
 		}
-		return 0;
+		return stopped.get() ? ListenMode.INTERRUPTED : 0;
 	}
 
 	private static Terminal terminal() throws IOException {

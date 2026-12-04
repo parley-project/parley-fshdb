@@ -2,6 +2,12 @@
 
 ## 1.1.0 (unreleased)
 
+### Fixed (2026-12-04: Ctrl-C)
+
+- Ctrl-C did nothing to `fshdb --listen --suspend` (waiting for a debugger), to a `--listen` whose script had ended, or to `--serve`:
+  fsh takes Ctrl-C over when it makes a script's console and keeps it, to interrupt a running script. `CtrlC` puts fshdb's handler in front:
+  a running script is given Ctrl-C as before, and otherwise fshdb ends (exit code 130; `--serve` also ends the scripts it launched).
+
 ### Changed (2026-12-04: restart)
 
 - With `--listen`, a debugger's Restart runs the script again (the host makes it again on the same console, stopped before

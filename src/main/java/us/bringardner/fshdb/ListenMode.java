@@ -34,13 +34,16 @@ import us.bringardner.fsh.dap.server.LaunchSettings;
  * redirects them: <code>fshdb --listen 5005 script &lt;in &gt;out</code>), and what it writes is
  * also sent to the debugger as output events. It starts at once, or with --suspend when the
  * debugger says its configuration is done, so the breakpoints are in place before its first
- * line. The debugger can go and the script goes on, or restart it (the host makes it again, on the same console); when the script ends the debugger is told, and
+ * line. Ctrl-C goes to the script while it runs, and ends fshdb when none runs ({@link CtrlC}). The debugger can go and the script goes on, or restart it (the host makes it again, on the same console); when the script ends the debugger is told, and
  * the connections are closed once it has let go (or after a few seconds).
  */
 final class ListenMode {
 
 	/** How long a debugger has, once the script has ended, to read that and let go. */
 	private static final long DEBUGGER_LEAVES_MS = 5000;
+
+	/** The exit code of an fshdb that Ctrl-C stopped (128 and the signal's number). */
+	static final int INTERRUPTED = 130;
 
 	private ListenMode() {
 	}
@@ -74,7 +77,10 @@ final class ListenMode {
 		}
 		InetSocketAddress where = DapHost.parseAddress(address);
 		Debuggee debuggee = new Debuggee(settings, in, out, err);
-		try( DebuggeeHost host = new DebuggeeHost(debuggee) ) {
+		// Ctrl-C with no script running (waiting for a debugger, or after the script ended) ends fshdb
+		java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+		try( DebuggeeHost host = new DebuggeeHost(debuggee);
+				CtrlC ctrlC = new CtrlC(() -> host.getDebuggee().isRunning(), () -> stop.set(true)) ) {
 			host.listen(where);
 			err.println("[fshdb: listening on "+where.getAddress().getHostAddress()+":"+host.getPort()
 					+(suspend ? "; the script starts when a debugger is configured]" : "]"));
@@ -88,23 +94,26 @@ final class ListenMode {
 			try {
 				// (a debugger's restart puts another script in the host's place: the end that counts is the last one's)
 				Debuggee running = host.getDebuggee();
-				while( true ) {
-					while( !running.waitForEnd(1000) ) {
-						// until the script ends
+				while( !stop.get() ) {
+					if( !running.waitForEnd(1000) ) {
+						continue;
 					}
 					if( host.getDebuggee() == running ) {
-						break;
+						// the debugger reads the end of the script (and lets go) before the connection is closed
+						host.waitForNoDebugger(DEBUGGER_LEAVES_MS);
+						return host.getDebuggee().getExitCode();
 					}
 					running = host.getDebuggee();
 				}
-				// the debugger reads the end of the script (and lets go) before the connection is closed
-				host.waitForNoDebugger(DEBUGGER_LEAVES_MS);
+				// Ctrl-C with no script running
+				err.println("[fshdb: stopped]");
+				host.getDebuggee().close();
+				return INTERRUPTED;
 			} catch (InterruptedException e) {
 				host.getDebuggee().close();
 				Thread.currentThread().interrupt();
 				return 1;
 			}
-			return host.getDebuggee().getExitCode();
 		}
 	}
 }
