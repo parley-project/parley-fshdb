@@ -2,6 +2,12 @@
 
 ## 1.1.0 (unreleased)
 
+### Added (2026-12-05: run settings options)
+
+- `--settings FILE` (a run settings file saved by Fsh Studio) and `--cwd DIR` (the folder the script starts in) for a script fshdb runs itself,
+  interactive or `--listen`. The option wins over the file, and arguments after the script name win over the file's.
+  Not accepted with `--serve` or `--attach`.
+
 ### Fixed (2026-12-04: Ctrl-C)
 
 - Ctrl-C did nothing to `fshdb --listen --suspend` (waiting for a debugger), to a `--listen` whose script had ended, or to `--serve`:

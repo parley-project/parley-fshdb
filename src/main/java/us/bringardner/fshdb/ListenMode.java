@@ -50,7 +50,12 @@ final class ListenMode {
 
 	/** On this process's own console. @return the script's exit code */
 	static int run(String program, List<String> arguments, String address, boolean suspend) throws IOException {
-		return run(program, arguments, address, suspend, System.in, System.out, System.err, null);
+		return run(program, arguments, "", address, suspend);
+	}
+
+	/** On this process's own console, in a working directory. @return the script's exit code */
+	static int run(String program, List<String> arguments, String workingDirectory, String address, boolean suspend) throws IOException {
+		return run(program, arguments, workingDirectory, address, suspend, System.in, System.out, System.err, null);
 	}
 
 	/**
@@ -63,9 +68,21 @@ final class ListenMode {
 	 */
 	static int run(String program, List<String> arguments, String address, boolean suspend,
 			InputStream in, PrintStream out, PrintStream err, IntConsumer listening) throws IOException {
+		return run(program, arguments, "", address, suspend, in, out, err, listening);
+	}
+
+	/**
+	 * As above, with a working directory.
+	 * @param workingDirectory the folder the script starts in, which must exist ("" for the one fshdb started in)
+	 */
+	static int run(String program, List<String> arguments, String workingDirectory, String address, boolean suspend,
+			InputStream in, PrintStream out, PrintStream err, IntConsumer listening) throws IOException {
 		Map<String,Object> launch = new LinkedHashMap<>();
 		launch.put("program", program);
 		launch.put("args", arguments);
+		if( workingDirectory != null && !workingDirectory.isBlank() ) {
+			launch.put("cwd", workingDirectory);
+		}
 		Launch request = new Launch();
 		request.setAdditionalProperties(launch);
 		LaunchSettings settings;

@@ -108,6 +108,8 @@ public class DebugEngine implements DebugTarget {
 
 	private volatile String arguments = "";
 	private volatile String stdIn = "";
+	// the directory the script starts in ("": fshdb's)
+	private volatile String workingDirectory = "";
 	private volatile String stdOut = "";
 	private volatile String stdErr = "";
 
@@ -192,6 +194,7 @@ public class DebugEngine implements DebugTarget {
 		stdIn = r.stdIn();
 		stdOut = r.stdOut();
 		stdErr = r.stdErr();
+		workingDirectory = r.workingDirectory();
 	}
 
 	public ScriptFile getScript() {
@@ -226,6 +229,11 @@ public class DebugEngine implements DebugTarget {
 
 	public void setArguments(String arguments) {
 		this.arguments = arguments == null ? "" : arguments;
+	}
+
+	/** The directory the script starts in, or "" for the one fshdb started in. */
+	public String getWorkingDirectory() {
+		return workingDirectory;
 	}
 
 	public String getStdIn() {
@@ -320,6 +328,7 @@ public class DebugEngine implements DebugTarget {
 		ScriptRun r = new ScriptRun(code, this::finished);
 		r.scriptName(script.scriptName())
 			.arguments(arguments)
+			.workingDirectory(workingDirectory)
 			.redirects(stdIn, stdOut, stdErr)
 			.console(scriptIn, scriptOut, scriptErr)
 			.debug(session);

@@ -105,6 +105,11 @@ console 2:  fshdb --attach 5005                               # or any DAP clien
   `"stopOnEntry": true` in the attach configuration stops it before its first statement. A
   debugger *attaches* to the script fshdb runs: `launch` is answered with an error. Without `--suspend` the script starts at once, and a debugger can attach while it
   runs and `pause` it.
+- `--settings FILE` and `--cwd DIR` give the script's run settings: `FILE` is a run settings file
+  (Fsh Studio: Run > Run Settings... > Save to file; it replaces the settings kept on this machine for the
+  script), `DIR` the folder the script starts in (it must exist, and wins over the file's). Arguments after the
+  script name win over the file's. fshdb doesn't show them. `--serve` and `--attach` take neither (the debugger
+  sends them with its launch request).
 - One debugger at a time. When it disconnects, the script goes on without breakpoints and
   another can attach; with "terminate" it stops the script. When the script ends, fshdb tells
   the debugger and exits with the script's exit code.

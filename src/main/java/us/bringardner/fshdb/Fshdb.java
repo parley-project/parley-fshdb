@@ -22,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import us.bringardner.fsh.Console;
+import us.bringardner.fsh.debug.RunSettings;
+import us.bringardner.fsh.debug.RunSettingsStore;
 import us.bringardner.fsh.debug.ScriptText;
 import us.bringardner.fsh.dap.server.LaunchingServer;
 import us.bringardner.parley.core.BuildInfo;
@@ -62,8 +64,8 @@ public class Fshdb {
 	public static final String VERSION = "1.0.0";
 
 	private static final String USAGE =
-			"Usage: fshdb [-e COMMAND]... [-x FILE] SCRIPT [ARGUMENTS...]\n"
-			+ "       fshdb --listen [HOST:]PORT [--suspend] SCRIPT [ARGUMENTS...]\n"
+			"Usage: fshdb [-e COMMAND]... [-x FILE] [--settings FILE] [--cwd DIR] SCRIPT [ARGUMENTS...]\n"
+			+ "       fshdb --listen [HOST:]PORT [--suspend] [--settings FILE] [--cwd DIR] SCRIPT [ARGUMENTS...]\n"
 			+ "       fshdb --serve [HOST:]PORT\n"
 			+ "       fshdb --attach [HOST:]PORT [-e COMMAND]... [-x FILE]\n"
 			+ "Debug a shell script with fsh, in the terminal.\n"
@@ -75,9 +77,14 @@ public class Fshdb {
 			+ "               Protocol (DAP): VS Code, Eclipse (LSP4E) ... HOST defaults to 127.0.0.1;\n"
 			+ "               use 0.0.0.0 to accept debuggers from other machines\n"
 			+ "  --suspend    with --listen: wait for a debugger before the script starts\n"
+			+ "  --settings FILE\n"
+			+ "               run the script with the arguments, redirects and working directory in a run\n"
+			+ "               settings file (Fsh Studio: Run > Run Settings... > Save to file), not the ones\n"
+			+ "               kept for it on this machine. Arguments after the script name and --cwd win\n"
+			+ "  --cwd DIR    start the script in the folder DIR (it must exist)\n"
 			+ "  --serve [HOST:]PORT\n"
-			+ "               run no script yet: wait for a debugger (Fsh Studio's Debug Remote > A script\n"
-			+ "               file on that machine) that asks for a script on this machine, and run it for\n"
+			+ "               run no script yet: wait for a debugger (Fsh Studio's Debug Remote > A debugger\n"
+			+ "               waiting there for a script) that asks for a script on this machine, and run it for\n"
 			+ "               it. Any number of debuggers, each with a script of its own. HOST defaults to\n"
 			+ "               127.0.0.1; there is no login or encryption, so use 0.0.0.0 only on a trusted\n"
 			+ "               network (or reach 127.0.0.1 through an SSH tunnel)\n"
@@ -112,6 +119,8 @@ public class Fshdb {
 		String listen = null;
 		String attach = null;
 		String serve = null;
+		String settingsFile = null;
+		String cwd = null;
 		boolean suspend = false;
 		int i = 0;
 		for(; i < args.length; i++) {
@@ -133,6 +142,10 @@ public class Fshdb {
 				attach = args[++i];
 			} else if( a.equals("--serve") && i+1 < args.length) {
 				serve = args[++i];
+			} else if( a.equals("--settings") && i+1 < args.length) {
+				settingsFile = args[++i];
+			} else if( a.equals("--cwd") && i+1 < args.length) {
+				cwd = args[++i];
 			} else if( a.equals("--suspend")) {
 				suspend = true;
 			} else if( a.equals("--")) {
@@ -146,15 +159,15 @@ public class Fshdb {
 			}
 		}
 		if( serve != null ) {
-			if( listen != null || attach != null || suspend || !first.isEmpty() || i < args.length ) {
+			if( listen != null || attach != null || suspend || settingsFile != null || cwd != null || !first.isEmpty() || i < args.length ) {
 				System.err.print("fshdb: --serve takes no script and no other option (a debugger says which script to run)\n"+USAGE);
 				return 2;
 			}
 			return serve(serve, System.err, null);
 		}
 		if( attach != null ) {
-			if( listen != null || suspend || i < args.length ) {
-				System.err.print("fshdb: --attach takes no script (it debugs the other fshdb's)\n"+USAGE);
+			if( listen != null || suspend || settingsFile != null || cwd != null || i < args.length ) {
+				System.err.print("fshdb: --attach takes no script (it debugs the other fshdb's) and no settings\n"+USAGE);
 				return 2;
 			}
 			return attach(attach, first);
@@ -165,6 +178,18 @@ public class Fshdb {
 		}
 		ScriptFile script = new ScriptFile(args[i]);
 		script.load();
+		// a run settings file replaces what is kept for the script here; --cwd wins over it
+		RunSettings given = null;
+		if( settingsFile != null ) {
+			given = RunSettingsStore.readFile(new File(settingsFile));
+		}
+		if( cwd != null ) {
+			RunSettings base = given != null ? given : script.settings();
+			given = new RunSettings(base.arguments(), base.stdIn(), base.stdOut(), base.stdErr(), cwd);
+		}
+		if( given != null ) {
+			script.useSettings(given);
+		}
 		StringBuilder scriptArgs = new StringBuilder();
 		List<String> argumentList = new ArrayList<>();
 		for(int j=i+1; j < args.length; j++) {
@@ -177,7 +202,14 @@ public class Fshdb {
 
 		if( listen != null ) {
 			// the script has this console to itself; a debugger attaches over DAP
-			return ListenMode.run(args[i], argumentList, listen, suspend);
+			// (arguments after the script name win; the settings file's are used without them)
+			List<String> listenArguments = argumentList;
+			if( listenArguments.isEmpty() && settingsFile != null ) {
+				listenArguments = new ArrayList<>(ScriptText.splitArguments(script.settings().arguments()));
+			}
+			// (a --listen script is run as the debugger launches one: what is kept here for the script is not used, only what was given)
+			String listenCwd = given != null ? given.workingDirectory() : "";
+			return ListenMode.run(args[i], listenArguments, listenCwd, listen, suspend);
 		}
 		if( suspend ) {
 			System.err.println("fshdb: --suspend goes with --listen");

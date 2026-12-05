@@ -43,6 +43,8 @@ public class ScriptFile {
 	private final String path;
 	private final FileSource file;
 	private RunSettings settings = RunSettings.NONE;
+	// given on the command line (a run settings file, --cwd); null: the user's
+	private volatile RunSettings given;
 	// where the settings are read from; null: the user's
 	private final RunSettingsStore store;
 	// the file's lines, without their line ends
@@ -152,9 +154,22 @@ public class ScriptFile {
 		return code;
 	}
 
-	/** The arguments and redirects to run it with (from the user's run settings, or its settings lines). */
+	/**
+	 * The arguments, redirects and working directory to run it with: the ones given with
+	 * {@link #useSettings}, else the user's run settings, or its settings lines.
+	 */
 	public RunSettings settings() {
-		return settings;
+		RunSettings g = given;
+		return g != null ? g : settings;
+	}
+
+	/**
+	 * Runs the script with these settings (a run settings file, --cwd) and not the user's; they stay
+	 * when the file is read again.
+	 * @param given the settings, or null to go back to the user's
+	 */
+	public void useSettings(RunSettings given) {
+		this.given = given;
 	}
 
 	public int lineCount() {
