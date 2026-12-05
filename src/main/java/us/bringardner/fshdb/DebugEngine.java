@@ -30,8 +30,8 @@ import us.bringardner.fsh.debug.ScriptRun;
 
 /**
  * Runs and debugs one script: its breakpoints, the run, where it's stopped and its variables.
- * It has no user interface; the command line (Debugger) and the DAP adapter (FshdbAdapter) are
- * front ends to it.
+ * It has no user interface; the command line (Debugger) is
+ * its front end.
  * <p>
  * Threads: what the script does is reported to the {@link Listener} on the script's threads.
  * The other methods may be called on any thread; the ones about the stopped script

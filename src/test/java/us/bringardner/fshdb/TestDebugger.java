@@ -399,17 +399,6 @@ public class TestDebugger {
 	}
 
 	@Test
-	public void nameOfCutsAtEitherSeparator() {
-		assertEquals("run.sh", FshdbAdapter.nameOf("/home/me/proj/run.sh"));
-		assertEquals("run.sh", FshdbAdapter.nameOf("C:\\proj\\run.sh"));
-		assertEquals("run.sh", FshdbAdapter.nameOf("C:/proj\\run.sh"));
-		assertEquals("run.sh", FshdbAdapter.nameOf("run.sh"));
-		assertEquals("proj", FshdbAdapter.nameOf("/home/me/proj/"));
-		assertEquals("", FshdbAdapter.nameOf("/"));
-		assertEquals("", FshdbAdapter.nameOf(""));
-	}
-
-	@Test
 	public void commandsFileIsReadThroughTheFileSource() throws Exception {
 		File dir = Files.createTempDirectory("fshdb").toFile();
 		try {

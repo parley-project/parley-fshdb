@@ -163,12 +163,12 @@ same as for a script run here; the script's text comes from the other fshdb, so 
 - The script's arguments, redirects and code belong to the fshdb it runs in, so `set args`,
   `set stdin`, `trace`, `edit`, `reload`, `file` and `exec` say so instead.
 
-The DAP side is [parley-dap](https://github.com/parley-project/parley-dap).
+The DAP side is [parley-fsh-dap](https://github.com/parley-project/parley-fsh-dap), for both the script's host (`--listen`, `--serve`) and `--attach`.
 
 ## Requirements
 
 - Java 11 or later
-- fsh, parley-fsh-studio and parley-dap (their SNAPSHOTs: `mvn install` them first), and JLine 3 (from
+- fsh, parley-fsh-studio and parley-fsh-dap (their SNAPSHOTs: `mvn install` them first), and JLine 3 (from
   Maven Central)
 - Linux or macOS terminal (Ctrl-C handling and terminal input need a real terminal; Windows
   isn't tested)
@@ -188,9 +188,9 @@ server's PATH. `FSHDB_JAVA_OPTS` passes options to Java.
 fshdb is a front end like Fsh Studio: `ScriptRun` runs the script on its
 own thread with the terminal as its standard streams; a `DebugSession` stops it at breakpoints.
 `DebugEngine` holds the run, the breakpoints and where the script is stopped; the command line
-(`Debugger`) and the DAP adapter (`FshdbAdapter`, served by `DapHost`) are two front ends to it.
+(`Debugger`) is a front end to it; `--listen` and `--serve` serve DAP with parley-fsh-dap's adapter instead.
 The command line works through the `DebugTarget` interface, so with `--attach` it drives a
-`RemoteTarget` instead: a DAP client of another fshdb's `FshdbAdapter`.
+`RemoteTarget` instead: a DAP client (parley-fsh-dap's) of another fshdb.
 `ConsoleDebugSession` adds what a command-line debugger needs on top of Fsh Studio's session:
 `next` and `finish` by function depth, `step` that doesn't stop on a function's `{` line, and
 `start`. Only Fsh Studio's core classes are used; its pom's Swing libraries are excluded.

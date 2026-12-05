@@ -244,7 +244,7 @@ public class Fshdb {
 	 * @return 0 once the server is closed, 130 if Ctrl-C stopped it, 1 if this thread was interrupted
 	 */
 	static int serve(String address, PrintStream err, java.util.function.Consumer<LaunchingServer> started) throws IOException {
-		java.net.InetSocketAddress where = DapHost.parseAddress(address);
+		java.net.InetSocketAddress where = DapAddress.parse(address);
 		java.util.concurrent.atomic.AtomicBoolean stopped = new java.util.concurrent.atomic.AtomicBoolean();
 		// Ctrl-C ends the server and the scripts it launched (closing waits for them: not on the signal's thread)
 		try( LaunchingServer server = new LaunchingServer();

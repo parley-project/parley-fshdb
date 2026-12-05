@@ -2,6 +2,13 @@
 
 ## 1.1.0 (unreleased)
 
+### Changed (2026-12-05: one DAP implementation)
+
+- `--attach` is a client of parley-fsh-dap (`AsyncDapClient` and its request, response and event classes) and no longer uses
+  parley-dap's generated classes, so the protocol is in one place. fshdb's own DAP adapter (`FshdbAdapter`, `DapHost`) is
+  removed: `--listen` and `--serve` have served parley-fsh-dap's adapter since 2026-12-04, and nothing used it. The pom no
+  longer depends on parley-dap directly (parley-fsh-dap brings its JSON classes).
+
 ### Added (2026-12-05: run settings options)
 
 - `--settings FILE` (a run settings file saved by Fsh Studio) and `--cwd DIR` (the folder the script starts in) for a script fshdb runs itself,

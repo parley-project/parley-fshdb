@@ -92,7 +92,7 @@ final class ListenMode {
 			err.println("fshdb: "+e.getMessage());
 			return 2;
 		}
-		InetSocketAddress where = DapHost.parseAddress(address);
+		InetSocketAddress where = DapAddress.parse(address);
 		Debuggee debuggee = new Debuggee(settings, in, out, err);
 		// Ctrl-C with no script running (waiting for a debugger, or after the script ended) ends fshdb
 		java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();

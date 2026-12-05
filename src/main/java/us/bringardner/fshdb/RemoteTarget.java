@@ -14,7 +14,6 @@ package us.bringardner.fshdb;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -28,42 +27,53 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import us.bringardner.parley.dap.DapConnection;
-import us.bringardner.parley.dap.DapException;
-import us.bringardner.parley.dap.protocol.AttachRequestArguments;
-import us.bringardner.parley.dap.protocol.Capabilities;
-import us.bringardner.parley.dap.protocol.ConfigurationDoneArguments;
-import us.bringardner.parley.dap.protocol.ContinueArguments;
-import us.bringardner.parley.dap.protocol.DisconnectArguments;
-import us.bringardner.parley.dap.protocol.EvaluateArguments;
-import us.bringardner.parley.dap.protocol.ExitedEventBody;
-import us.bringardner.parley.dap.protocol.IDebugAdapter;
-import us.bringardner.parley.dap.protocol.IDebugClient;
-import us.bringardner.parley.dap.protocol.InitializeRequestArguments;
-import us.bringardner.parley.dap.protocol.LoadedSourcesArguments;
-import us.bringardner.parley.dap.protocol.NextArguments;
-import us.bringardner.parley.dap.protocol.OutputEventBody;
-import us.bringardner.parley.dap.protocol.PauseArguments;
-import us.bringardner.parley.dap.protocol.Scope;
-import us.bringardner.parley.dap.protocol.ScopesArguments;
-import us.bringardner.parley.dap.protocol.SetBreakpointsArguments;
-import us.bringardner.parley.dap.protocol.SetBreakpointsResponseBody;
-import us.bringardner.parley.dap.protocol.SetVariableArguments;
-import us.bringardner.parley.dap.protocol.Source;
-import us.bringardner.parley.dap.protocol.SourceArguments;
-import us.bringardner.parley.dap.protocol.SourceBreakpoint;
-import us.bringardner.parley.dap.protocol.StackFrame;
-import us.bringardner.parley.dap.protocol.StackTraceArguments;
-import us.bringardner.parley.dap.protocol.StepInArguments;
-import us.bringardner.parley.dap.protocol.StepOutArguments;
-import us.bringardner.parley.dap.protocol.StoppedEventBody;
-import us.bringardner.parley.dap.protocol.TerminateArguments;
-import us.bringardner.parley.dap.protocol.TerminatedEventBody;
-import us.bringardner.parley.dap.protocol.Variable;
+import us.bringardner.fsh.dap.base.AbstractDapRequest;
+import us.bringardner.fsh.dap.base.BaseDapResponse;
+import us.bringardner.fsh.dap.base.BaseEvent;
+import us.bringardner.fsh.dap.client.AsyncDapClient;
+import us.bringardner.fsh.dap.client.DapErrorException;
+import us.bringardner.fsh.dap.event.ExitedEvent;
+import us.bringardner.fsh.dap.event.OutputEvent;
+import us.bringardner.fsh.dap.event.StoppedEvent;
+import us.bringardner.fsh.dap.event.TerminatedEvent;
+import us.bringardner.fsh.dap.request.Attach;
+import us.bringardner.fsh.dap.request.ConfigurationDone;
+import us.bringardner.fsh.dap.request.Continue;
+import us.bringardner.fsh.dap.request.Disconnect;
+import us.bringardner.fsh.dap.request.Evaluate;
+import us.bringardner.fsh.dap.request.Initialize;
+import us.bringardner.fsh.dap.request.LoadedSources;
+import us.bringardner.fsh.dap.request.Next;
+import us.bringardner.fsh.dap.request.Pause;
+import us.bringardner.fsh.dap.request.Scopes;
+import us.bringardner.fsh.dap.request.SetBreakpoints;
+import us.bringardner.fsh.dap.request.SetVariable;
+import us.bringardner.fsh.dap.request.StackTrace;
+import us.bringardner.fsh.dap.request.StepIn;
+import us.bringardner.fsh.dap.request.StepOut;
+import us.bringardner.fsh.dap.request.Terminate;
+import us.bringardner.fsh.dap.request.Threads;
+import us.bringardner.fsh.dap.request.Variables;
+import us.bringardner.fsh.dap.response.EvaluateResponse;
+import us.bringardner.fsh.dap.response.InitializeResponse;
+import us.bringardner.fsh.dap.response.LoadedSourcesResponse;
+import us.bringardner.fsh.dap.response.ScopesResponse;
+import us.bringardner.fsh.dap.response.SetBreakpointsResponse;
+import us.bringardner.fsh.dap.response.SourceResponse;
+import us.bringardner.fsh.dap.response.StackTraceResponse;
+import us.bringardner.fsh.dap.response.ThreadsResponse;
+import us.bringardner.fsh.dap.response.VariablesResponse;
+import us.bringardner.fsh.dap.type.Breakpoint;
+import us.bringardner.fsh.dap.type.Capabilities;
+import us.bringardner.fsh.dap.type.Scope;
+import us.bringardner.fsh.dap.type.Source;
+import us.bringardner.fsh.dap.type.SourceBreakpoint;
+import us.bringardner.fsh.dap.type.StackFrame;
+import us.bringardner.fsh.dap.type.Variable;
 
 /**
  * fshdb --attach: a script running in another fshdb (started with --listen), debugged over the
- * Debug Adapter Protocol. The command line (Debugger) uses it as it uses a DebugEngine.
+ * Debug Adapter Protocol (parley-fsh-dap's client). The command line (Debugger) uses it as it uses a DebugEngine.
  * <ul>
  * <li>The script's text comes from that fshdb (loadedSources, then source), so list and break
  *     work on what runs there, even on another machine.</li>
@@ -85,17 +95,18 @@ public class RemoteTarget implements DebugTarget {
 	private static final String WHERE = "the fshdb you attached to";
 
 	private final String address;
-	private final Socket socket;
-	private final DapConnection connection;
-	private final IDebugAdapter adapter;
+	private final AsyncDapClient client;
 	private final ExecutorService events;
+	// the script's thread, and the id of its top frame, as the other fshdb numbers them
+	private volatile long thread = 1;
+	private volatile long topFrameId = 1;
 
 	private volatile ScriptFile script;
 	private volatile Breakpoints breakpoints;
 	private volatile Source source;
 	private volatile DebugEngine.Listener listener;
 	// breakpoint ids the other fshdb gave -> ours
-	private final Map<Integer,Breakpoints.Entry> byRemoteId = new ConcurrentHashMap<>();
+	private final Map<Long,Breakpoints.Entry> byRemoteId = new ConcurrentHashMap<>();
 
 	// started: running, or waiting for run (--suspend)
 	private volatile boolean configured;
@@ -108,17 +119,38 @@ public class RemoteTarget implements DebugTarget {
 	private volatile int pausedLine = -1;
 	private volatile List<DebugEngine.Frame> frames = NO_FRAMES;
 
-	private RemoteTarget(String address, Socket socket) throws IOException {
+	private RemoteTarget(String address, String host, int port) throws IOException {
 		this.address = address;
-		this.socket = socket;
 		this.events = Executors.newSingleThreadExecutor(r -> {
 			java.lang.Thread t = new java.lang.Thread(r, "fshdb attach events");
 			t.setDaemon(true);
 			return t;
 		});
-		this.connection = DapConnection.client(new Client(), socket.getInputStream(), socket.getOutputStream());
-		this.adapter = connection.getAdapter();
-		connection.closed().thenRun(()->events.execute(this::connectionClosed));
+		try {
+			this.client = AsyncDapClient.connect(host, port, new AsyncDapClient.Listener() {
+				@Override
+				public void event(BaseEvent event) {
+					onEvent(event);
+				}
+
+				@Override
+				public void closed(Throwable cause) {
+					execute(RemoteTarget.this::connectionClosed);
+				}
+			});
+		} catch (IOException | RuntimeException e) {
+			events.shutdown();
+			throw e;
+		}
+	}
+
+	/** Runs it on the events thread, if that is still there. */
+	private void execute(Runnable r) {
+		try {
+			events.execute(r);
+		} catch (java.util.concurrent.RejectedExecutionException e) {
+			// closed
+		}
 	}
 
 	/**
@@ -126,16 +158,14 @@ public class RemoteTarget implements DebugTarget {
 	 * @param spec [HOST:]PORT (the host defaults to the loopback address)
 	 */
 	public static RemoteTarget connect(String spec) throws IOException {
-		InetSocketAddress a = DapHost.parseAddress(spec);
-		Socket s = new Socket();
+		InetSocketAddress a = DapAddress.parse(spec);
+		String where = a.getHostString()+":"+a.getPort();
+		RemoteTarget t;
 		try {
-			s.connect(a, (int) TIMEOUT_MS);
-			s.setTcpNoDelay(true);
+			t = new RemoteTarget(where, a.getHostString(), a.getPort());
 		} catch (IOException e) {
-			s.close();
 			throw new IOException("Can't connect to "+spec+": "+Debugger.message(e), e);
 		}
-		RemoteTarget t = new RemoteTarget(a.getHostString()+":"+a.getPort(), s);
 		try {
 			t.handshake();
 		} catch (IOException | RuntimeException e) {
@@ -146,28 +176,38 @@ public class RemoteTarget implements DebugTarget {
 	}
 
 	private void handshake() throws IOException {
-		Capabilities caps = call(adapter.initialize(new InitializeRequestArguments().setClientID("fshdb")
-				.setClientName("fshdb").setAdapterID("fsh").setLinesStartAt1(true).setColumnsStartAt1(true)
-				.setPathFormat("path")));
+		Initialize init = new Initialize();
+		init.setClientID("fshdb");
+		init.setClientName("fshdb");
+		init.setAdapterID("fsh");
+		init.setLinesStartAt1(true);
+		init.setColumnsStartAt1(true);
+		init.setPathFormat("path");
+		Capabilities caps = send(init, InitializeResponse.class).getCapabilities();
 		if( caps == null || !Boolean.TRUE.equals(caps.getSupportsLoadedSourcesRequest())) {
 			throw new IOException(address+" isn't fshdb --listen (it doesn't say which script it runs).");
 		}
-		List<Source> sources = call(adapter.loadedSources(new LoadedSourcesArguments())).getSources();
+		List<Source> sources = send(new LoadedSources(), LoadedSourcesResponse.class).getSources();
 		if( sources == null || sources.isEmpty()) {
 			throw new IOException(address+" has no script.");
 		}
 		Source src = sources.get(0);
-		String text = call(adapter.source(new SourceArguments().setSource(src)
-				.setSourceReference(src.getSourceReference() == null ? 0 : src.getSourceReference()))).getContent();
+		us.bringardner.fsh.dap.request.Source request = new us.bringardner.fsh.dap.request.Source();
+		request.setSource(src);
+		request.setSourceReference(src.getSourceReference() == null ? 0 : src.getSourceReference());
+		String text = send(request, SourceResponse.class).getContent();
 		source = src;
 		script = new ScriptFile(src.getPath() != null ? src.getPath() : src.getName(), text == null ? "" : text);
 		breakpoints = new Breakpoints(script);
 		breakpoints.setChangeListener(this::breakpointsChanged);
-		boolean started = !call(adapter.threads()).getThreads().isEmpty();
-		if( started ) {
+		List<us.bringardner.fsh.dap.type.Thread> threads = send(new Threads(), ThreadsResponse.class).getThreads();
+		if( threads != null && !threads.isEmpty()) {
+			thread = threads.get(0).getId();
 			// it's running: debug it from now on
-			call(adapter.attach(new AttachRequestArguments()));
-			call(adapter.configurationDone(new ConfigurationDoneArguments()));
+			Attach attach = new Attach();
+			attach.setAdditionalProperties(new LinkedHashMap<>());
+			send(attach, us.bringardner.fsh.dap.response.AttachResponse.class);
+			send(new ConfigurationDone(), us.bringardner.fsh.dap.response.ConfigurationDoneResponse.class);
 			configured = true;
 			running = true;
 		}
@@ -185,14 +225,16 @@ public class RemoteTarget implements DebugTarget {
 
 	// ---- requests
 
-	/** Waits for an answer; an error answer (or none) is an IllegalStateException with its text. */
-	private static <T> T call(CompletableFuture<T> f) {
+	/** Sends the request and waits for its response; an error answer (or none) is an IllegalStateException with its text. */
+	private <T extends BaseDapResponse> T send(AbstractDapRequest request, Class<T> type) {
 		try {
-			return f.get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+			return client.request(request, type).get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
 		} catch (ExecutionException e) {
 			Throwable c = e.getCause() == null ? e : e.getCause();
-			if( c instanceof DapException ) {
-				throw new IllegalStateException(((DapException) c).getText(), c);
+			if( c instanceof DapErrorException ) {
+				us.bringardner.fsh.dap.response.ErrorResponse r = ((DapErrorException) c).getResponse();
+				String text = r.getError() != null && r.getError().getFormat() != null ? r.getError().getFormat() : r.getMessage();
+				throw new IllegalStateException(text, c);
 			}
 			throw new IllegalStateException(Debugger.message(c), c);
 		} catch (TimeoutException e) {
@@ -209,29 +251,19 @@ public class RemoteTarget implements DebugTarget {
 
 	// ---- what the other fshdb reports, handled in order on the events thread
 
-	private final class Client implements IDebugClient {
-		@Override
-		public void stopped(StoppedEventBody body) {
-			events.execute(()->stoppedAt(body));
-		}
-
-		@Override
-		public void exited(ExitedEventBody body) {
-			if( body.getExitCode() != null ) {
-				lastExitCode = body.getExitCode();
-			}
-		}
-
-		@Override
-		public void terminated(TerminatedEventBody body) {
-			events.execute(()->ended(null));
-		}
-
-		@Override
-		public void output(OutputEventBody body) {
+	private void onEvent(BaseEvent event) {
+		if( event instanceof StoppedEvent ) {
+			StoppedEvent body = (StoppedEvent) event;
+			execute(()->stoppedAt(body));
+		} else if( event instanceof ExitedEvent ) {
+			lastExitCode = (int) ((ExitedEvent) event).getExitCode();
+		} else if( event instanceof TerminatedEvent ) {
+			execute(()->ended(null));
+		} else if( event instanceof OutputEvent ) {
+			OutputEvent body = (OutputEvent) event;
 			String text = body.getOutput();
-			if( text != null && !OutputEventBody.Category.TELEMETRY.equals(body.getCategory())) {
-				events.execute(()->{
+			if( text != null && !"telemetry".equals(body.getCategory())) {
+				execute(()->{
 					DebugEngine.Listener l = listener;
 					if( l != null ) {
 						l.message(text);
@@ -241,7 +273,10 @@ public class RemoteTarget implements DebugTarget {
 		}
 	}
 
-	private void stoppedAt(StoppedEventBody body) {
+	private void stoppedAt(StoppedEvent body) {
+		if( body.getThreadId() != null ) {
+			thread = body.getThreadId();
+		}
 		List<DebugEngine.Frame> list;
 		try {
 			list = fetchFrames();
@@ -251,16 +286,16 @@ public class RemoteTarget implements DebugTarget {
 		DebugEngine.Frame top = list.isEmpty() ? null : list.get(0);
 		int line = top != null && top.inScript ? top.line : -1;
 		Breakpoints.Entry bp = null;
-		List<Integer> ids = body.getHitBreakpointIds();
+		List<Long> ids = body.getHitBreakpointIds();
 		if( ids != null && !ids.isEmpty()) {
 			bp = byRemoteId.get(ids.get(0));
 		}
 		DebugEngine.StopReason reason;
 		String r = body.getReason() == null ? "" : body.getReason();
 		switch (r) {
-		case StoppedEventBody.Reason.BREAKPOINT: reason = DebugEngine.StopReason.BREAKPOINT; break;
-		case StoppedEventBody.Reason.ENTRY: reason = DebugEngine.StopReason.ENTRY; break;
-		case StoppedEventBody.Reason.PAUSE: reason = DebugEngine.StopReason.PAUSE; break;
+		case "breakpoint": reason = DebugEngine.StopReason.BREAKPOINT; break;
+		case "entry": reason = DebugEngine.StopReason.ENTRY; break;
+		case "pause": reason = DebugEngine.StopReason.PAUSE; break;
 		default: reason = DebugEngine.StopReason.STEP;
 		}
 		frames = list;
@@ -273,10 +308,15 @@ public class RemoteTarget implements DebugTarget {
 	}
 
 	private List<DebugEngine.Frame> fetchFrames() {
-		List<StackFrame> sf = call(adapter.stackTrace(new StackTraceArguments().setThreadId(FshdbAdapter.THREAD_ID))).getStackFrames();
+		StackTrace request = new StackTrace();
+		request.setThreadId(thread);
+		List<StackFrame> sf = send(request, StackTraceResponse.class).getStackFrames();
 		List<DebugEngine.Frame> ret = new ArrayList<>();
 		if( sf == null ) {
 			return ret;
+		}
+		if( !sf.isEmpty()) {
+			topFrameId = sf.get(0).getId();
 		}
 		String me = script.getPath();
 		for(int i=0; i < sf.size(); i++) {
@@ -289,7 +329,7 @@ public class RemoteTarget implements DebugTarget {
 				DebugEngine.Frame inner = ret.get(i-1);
 				calls = "source".equals(inner.name) ? "source "+inner.file : inner.name;
 			}
-			int line = f.getLine() == null || f.getLine() <= 0 ? -1 : f.getLine();
+			int line = f.getLine() <= 0 ? -1 : (int) f.getLine();
 			ret.add(new DebugEngine.Frame(f.getName(), file, line, inScript, calls));
 		}
 		return ret;
@@ -333,7 +373,8 @@ public class RemoteTarget implements DebugTarget {
 			if( !e.breakpoint.isEnabled(false)) {
 				continue;
 			}
-			SourceBreakpoint sb = new SourceBreakpoint().setLine(e.fileLine);
+			SourceBreakpoint sb = new SourceBreakpoint();
+			sb.setLine(e.fileLine);
 			if( e.breakpoint.isConditional()) {
 				sb.setCondition(e.breakpoint.getCondition());
 			}
@@ -343,16 +384,18 @@ public class RemoteTarget implements DebugTarget {
 			list.add(e);
 			sbs.add(sb);
 		}
-		SetBreakpointsResponseBody r = call(adapter.setBreakpoints(new SetBreakpointsArguments()
-				.setSource(source).setBreakpoints(sbs)));
+		SetBreakpoints request = new SetBreakpoints();
+		request.setSource(source);
+		request.setBreakpoints(sbs);
+		SetBreakpointsResponse r = send(request, SetBreakpointsResponse.class);
 		byRemoteId.clear();
-		List<us.bringardner.parley.dap.protocol.Breakpoint> answers = r.getBreakpoints() == null ? List.of() : r.getBreakpoints();
+		List<Breakpoint> answers = r.getBreakpoints() == null ? List.of() : r.getBreakpoints();
 		for(int i=0; i < answers.size() && i < list.size(); i++) {
-			us.bringardner.parley.dap.protocol.Breakpoint b = answers.get(i);
+			Breakpoint b = answers.get(i);
 			if( b.getId() != null ) {
 				byRemoteId.put(b.getId(), list.get(i));
 			}
-			if( !Boolean.TRUE.equals(b.getVerified())) {
+			if( !b.isVerified()) {
 				DebugEngine.Listener l = listener;
 				if( l != null ) {
 					l.message("breakpoint "+list.get(i).number+" wasn't set"+(b.getMessage() == null ? "" : ": "+b.getMessage()));
@@ -478,11 +521,13 @@ public class RemoteTarget implements DebugTarget {
 		if( stopAtFirst ) {
 			config.put("stopOnEntry", Boolean.TRUE);
 		}
-		call(adapter.attach(new AttachRequestArguments().setExtra(config)));
+		Attach attach = new Attach();
+		attach.setAdditionalProperties(config);
+		send(attach, us.bringardner.fsh.dap.response.AttachResponse.class);
 		configured = true;
 		sendBreakpoints();
 		running = true;
-		call(adapter.configurationDone(new ConfigurationDoneArguments()));
+		send(new ConfigurationDone(), us.bringardner.fsh.dap.response.ConfigurationDoneResponse.class);
 	}
 
 	private void requirePaused() {
@@ -504,21 +549,27 @@ public class RemoteTarget implements DebugTarget {
 	public void resume() {
 		requirePaused();
 		clearPaused();
-		call(adapter.continue_(new ContinueArguments().setThreadId(FshdbAdapter.THREAD_ID)));
+		Continue r = new Continue();
+		r.setThreadId(thread);
+		send(r, us.bringardner.fsh.dap.response.ContinueResponse.class);
 	}
 
 	@Override
 	public void step() {
 		requirePaused();
 		clearPaused();
-		call(adapter.stepIn(new StepInArguments().setThreadId(FshdbAdapter.THREAD_ID)));
+		StepIn r = new StepIn();
+		r.setThreadId(thread);
+		send(r, us.bringardner.fsh.dap.response.StepInResponse.class);
 	}
 
 	@Override
 	public void next() {
 		requirePaused();
 		clearPaused();
-		call(adapter.next(new NextArguments().setThreadId(FshdbAdapter.THREAD_ID)));
+		Next r = new Next();
+		r.setThreadId(thread);
+		send(r, us.bringardner.fsh.dap.response.NextResponse.class);
 	}
 
 	@Override
@@ -528,7 +579,9 @@ public class RemoteTarget implements DebugTarget {
 			return false;
 		}
 		clearPaused();
-		call(adapter.stepOut(new StepOutArguments().setThreadId(FshdbAdapter.THREAD_ID)));
+		StepOut r = new StepOut();
+		r.setThreadId(thread);
+		send(r, us.bringardner.fsh.dap.response.StepOutResponse.class);
 		return true;
 	}
 
@@ -537,7 +590,9 @@ public class RemoteTarget implements DebugTarget {
 		if( !isRunning() || paused ) {
 			return false;
 		}
-		call(adapter.pause(new PauseArguments().setThreadId(FshdbAdapter.THREAD_ID)));
+		Pause r = new Pause();
+		r.setThreadId(thread);
+		send(r, us.bringardner.fsh.dap.response.PauseResponse.class);
 		return true;
 	}
 
@@ -553,7 +608,7 @@ public class RemoteTarget implements DebugTarget {
 		killed = true;
 		clearPaused();
 		try {
-			call(adapter.terminate(new TerminateArguments()));
+			send(new Terminate(), us.bringardner.fsh.dap.response.TerminateResponse.class);
 		} catch (IllegalStateException e) {
 			// the connection is going: the script ends with it, or has
 		}
@@ -588,9 +643,11 @@ public class RemoteTarget implements DebugTarget {
 		}
 		detached = true;
 		clearPaused();
-		if( !ended && !connection.isClosed()) {
+		if( !ended && client.isOpen()) {
 			try {
-				call(adapter.disconnect(new DisconnectArguments().setTerminateDebuggee(false)));
+				Disconnect request = new Disconnect();
+				request.setTerminateDebuggee(false);
+				send(request, us.bringardner.fsh.dap.response.DisconnectResponse.class);
 			} catch (IllegalStateException e) {
 				// closing anyway
 			}
@@ -601,9 +658,8 @@ public class RemoteTarget implements DebugTarget {
 	/** Closes the connection (detach() first to leave the script running cleanly). */
 	public void close() {
 		detached = true;
-		connection.close();
 		try {
-			socket.close();
+			client.close();
 		} catch (IOException e) {
 			// closed
 		}
@@ -614,10 +670,12 @@ public class RemoteTarget implements DebugTarget {
 
 	private Map<String,Scope> scopes() {
 		Map<String,Scope> ret = new LinkedHashMap<>();
-		List<Scope> list = call(adapter.scopes(new ScopesArguments().setFrameId(1))).getScopes();
+		Scopes request = new Scopes();
+		request.setFrameId(topFrameId);
+		List<Scope> list = send(request, ScopesResponse.class).getScopes();
 		if( list != null ) {
 			for(Scope s : list) {
-				String key = Boolean.TRUE.equals(s.getExpensive()) ? "all"
+				String key = s.isExpensive() ? "all"
 						: s.getPresentationHint() == null ? s.getName() : s.getPresentationHint();
 				ret.putIfAbsent(key, s);
 			}
@@ -626,11 +684,12 @@ public class RemoteTarget implements DebugTarget {
 	}
 
 	private List<Variable> variablesOf(Scope s) {
-		if( s == null || s.getVariablesReference() == null || s.getVariablesReference() == 0 ) {
+		if( s == null || s.getVariablesReference() == 0 ) {
 			return List.of();
 		}
-		List<Variable> list = call(adapter.variables(new us.bringardner.parley.dap.protocol.VariablesArguments()
-				.setVariablesReference(s.getVariablesReference()))).getVariables();
+		Variables request = new Variables();
+		request.setVariablesReference(s.getVariablesReference());
+		List<Variable> list = send(request, VariablesResponse.class).getVariables();
 		return list == null ? List.of() : list;
 	}
 
@@ -642,12 +701,12 @@ public class RemoteTarget implements DebugTarget {
 		Map<String,Scope> scopes = scopes();
 		Map<String,String> ret = new LinkedHashMap<>();
 		// $0, $1 ... first, as the command line shows them for a script run here
-		for(Variable v : variablesOf(scopes.get(Scope.PresentationHint.ARGUMENTS))) {
+		for(Variable v : variablesOf(scopes.get("arguments"))) {
 			if( !"$#".equals(v.getName())) {
 				ret.put(v.getName(), v.getValue());
 			}
 		}
-		for(Variable v : variablesOf(scopes.get(all ? "all" : Scope.PresentationHint.LOCALS))) {
+		for(Variable v : variablesOf(scopes.get(all ? "all" : "locals"))) {
 			ret.put(v.getName(), v.getValue());
 		}
 		return ret;
@@ -664,8 +723,11 @@ public class RemoteTarget implements DebugTarget {
 			return null;
 		}
 		try {
-			return call(adapter.evaluate(new EvaluateArguments().setExpression(name).setFrameId(1)
-					.setContext(EvaluateArguments.Context.REPL))).getResult();
+			Evaluate request = new Evaluate();
+			request.setExpression(name);
+			request.setFrameId(topFrameId);
+			request.setContext("repl");
+			return send(request, EvaluateResponse.class).getResult();
 		} catch (IllegalStateException e) {
 			if( e.getMessage() != null && e.getMessage().endsWith(" is not set")) {
 				return null;
@@ -678,10 +740,14 @@ public class RemoteTarget implements DebugTarget {
 	public String setVariable(String name, String value) {
 		requirePaused();
 		String n = DebugTarget.variableName(name);
-		Scope locals = scopes().get(Scope.PresentationHint.LOCALS);
-		int ref = locals == null || locals.getVariablesReference() == null ? 0 : locals.getVariablesReference();
+		Scope locals = scopes().get("locals");
+		long ref = locals == null ? 0 : locals.getVariablesReference();
 		// quoted, so the value is taken as it is (the other side removes one pair of quotes)
-		call(adapter.setVariable(new SetVariableArguments().setVariablesReference(ref).setName(n).setValue("\""+value+"\"")));
+		SetVariable request = new SetVariable();
+		request.setVariablesReference(ref);
+		request.setArgName(n);
+		request.setValue("\""+value+"\"");
+		send(request, us.bringardner.fsh.dap.response.SetVariableResponse.class);
 		return n;
 	}
 

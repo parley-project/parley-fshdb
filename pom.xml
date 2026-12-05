@@ -166,12 +166,6 @@
 			<artifactId>parley-fsh-dap</artifactId>
 			<version>${parley-fsh-dap.version}</version>
 		</dependency>
-		<!-- The Debug Adapter Protocol's generated classes (the attach option, and DapHost) -->
-		<dependency>
-			<groupId>us.bringardner.parley</groupId>
-			<artifactId>parley-dap</artifactId>
-			<version>${parley.version}</version>
-		</dependency>
 		<!-- The command line: history, editing, completion, Ctrl-C -->
 		<dependency>
 			<groupId>org.jline</groupId>
